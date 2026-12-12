@@ -8,14 +8,15 @@
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <header>
+  <header class="sidebar">
     <h1>sol-dashboard</h1>
-    <nav id="apps" aria-label="登録したアプリ"></nav>
     <form id="path-form">
-      <label for="path">アプリの絶対パス</label>
+      <label for="path" class="visually-hidden">アプリの絶対パス</label>
       <input id="path" type="text" required pattern="\s*/.*" title="/ で始まる絶対パス" autocomplete="off" spellcheck="false" placeholder="/Users/me/my-app">
       <button type="submit">追加</button>
     </form>
+    <p class="sidebar-label">アプリ</p>
+    <nav id="apps" aria-label="登録したアプリ"></nav>
   </header>
   <main>
     <div id="notice" role="status"></div>
