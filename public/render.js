@@ -12,6 +12,13 @@ const PHASES = {
 };
 const STATUSES = { todo: '未着手', in_progress: '進行中', done: '完了', blocked: 'ブロック' };
 const STALE_MS = 30 * 60 * 1000;
+// 色だけに頼らず、形でも状態を区別する。色は CSS の currentColor。
+const ICONS = {
+  todo: '<circle cx="8" cy="8" r="6"/>',
+  in_progress: '<circle cx="8" cy="8" r="6"/><circle class="fill" cx="8" cy="8" r="3"/>',
+  done: '<circle class="fill" cx="8" cy="8" r="7"/><path class="mark" d="M5 8.2l2.1 2.1L11.2 6"/>',
+  blocked: '<circle cx="8" cy="8" r="6"/><path d="M3.8 3.8l8.4 8.4"/>',
+};
 const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
 export const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ESCAPES[char]);
@@ -29,17 +36,28 @@ function time(value) {
   return `<time datetime="${escapeHtml(value)}">${day} ${clock}</time>`;
 }
 
+const icon = (status) =>
+  `<svg class="state-icon status-${escapeHtml(status)}" viewBox="0 0 16 16" aria-hidden="true">${Object.hasOwn(ICONS, status) ? ICONS[status] : ICONS.todo}</svg>`;
+
 const isStale = (task, now) => task.status === 'in_progress' && now - Date.parse(task.updatedAt) >= STALE_MS;
+
+// 帯と件数は、左から完了、進行中、ブロック、未着手の順。
+const ORDER = ['done', 'in_progress', 'blocked', 'todo'];
 
 function renderProgress({ progress: { done, total }, tasks }) {
   const percent = total ? Math.floor((done / total) * 100) : 0;
-  const counts = Object.entries(STATUSES)
-    .map(([status, name]) => `<li class="status-${status}">${name} <b>${tasks.filter((task) => task.status === status).length}</b></li>`)
+  const counts = ORDER.map((status) => [status, tasks.filter((task) => task.status === status).length]);
+  const segments = counts
+    .filter(([status, count]) => status !== 'todo' && count)
+    .map(([status, count]) => `<span class="status-${status}" style="width:${(count / tasks.length) * 100}%"></span>`)
+    .join('');
+  const legend = counts
+    .map(([status, count]) => `<li>${icon(status)} ${STATUSES[status]} <b>${count}</b></li>`)
     .join('');
   return `<div class="card progress">
 <p class="progress-figure"><strong>${percent}%</strong> <span>${escapeHtml(done)} / ${escapeHtml(total)} タスク完了</span></p>
-<div class="bar" role="progressbar" aria-label="進捗率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><span style="width:${percent}%"></span></div>
-<ul class="counts">${counts}</ul>
+<div class="bar" role="progressbar" aria-label="進捗率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}">${segments}</div>
+<ul class="counts">${legend}</ul>
 </div>`;
 }
 
@@ -52,7 +70,7 @@ function renderGraph(tasks, now) {
     .map(({ task, x, y }) => {
       const stale = isStale(task, now);
       return `<li class="node status-${escapeHtml(task.status)}${stale ? ' stale-node' : ''}" title="${escapeHtml(task.title)}" style="left:${x}px;top:${y}px;width:${NODE.width}px;height:${NODE.height}px">
-<p><b>${escapeHtml(task.id)}</b><span class="state">${stale ? '更新なし' : label(STATUSES, task.status)}</span></p>
+<p>${icon(task.status)}<b>${escapeHtml(task.id)}</b><span class="state">${stale ? '更新なし' : label(STATUSES, task.status)}</span></p>
 <p class="node-title">${escapeHtml(task.title)}</p>
 </li>`;
     })
@@ -73,32 +91,37 @@ function renderEvidence(evidence) {
   const items = evidence
     .map(({ command, result }) => `<li><code>${escapeHtml(command)}</code><span>${escapeHtml(result)}</span></li>`)
     .join('');
-  return `<div class="evidence"><h5>証拠</h5><ul>${items}</ul></div>`;
+  return `<div class="evidence"><span>証拠</span><ul>${items}</ul></div>`;
 }
 
+// data-label は、狭い画面で列見出しの代わりに出す。
+const COLUMNS = ['状態', 'タスク', '依存', '試行', 'コミット', '最終更新'];
+
 function renderTask(task, now) {
-  const facts = [
-    ['依存', task.deps.length ? escapeHtml(task.deps.join(', ')) : 'なし'],
-    ['試行', `${escapeHtml(task.attempts)} 回`],
-    ['コミット', task.commit ? `<code>${escapeHtml(task.commit)}</code>` : 'なし'],
-    ['最終更新', task.updatedAt ? time(task.updatedAt) : 'なし'],
-  ];
+  const stale = isStale(task, now);
   const errorLabel = task.status === 'blocked' ? 'ブロック理由' : 'エラー';
-  return `<li class="task status-${escapeHtml(task.status)}">
-<span class="badge">${label(STATUSES, task.status)}</span>
-<div class="task-body">
-<h4><span class="task-id">${escapeHtml(task.id)}</span> ${escapeHtml(task.title)}</h4>
-${isStale(task, now) ? '<p class="stale">30 分以上更新がありません。止まっていないか確認してください。</p>' : ''}
+  const cells = [
+    `<span class="badge">${icon(task.status)}${label(STATUSES, task.status)}</span>`,
+    `<p class="task-title"><span class="task-id">${escapeHtml(task.id)}</span> ${escapeHtml(task.title)}</p>
+${stale ? '<p class="stale">30 分以上更新がありません。止まっていないか確認してください。</p>' : ''}
 ${task.error ? `<p class="error"><b>${errorLabel}</b> ${escapeHtml(task.error)}</p>` : ''}
-<dl class="facts">${facts.map(([term, value]) => `<div><dt>${term}</dt><dd>${value}</dd></div>`).join('')}</dl>
-${renderEvidence(task.evidence)}
-</div>
-</li>`;
+${renderEvidence(task.evidence)}`,
+    task.deps.length ? escapeHtml(task.deps.join(', ')) : 'なし',
+    `${escapeHtml(task.attempts)} 回`,
+    task.commit ? `<code>${escapeHtml(task.commit)}</code>` : 'なし',
+    task.updatedAt ? time(task.updatedAt) : 'なし',
+  ];
+  return `<tr class="task status-${escapeHtml(task.status)}${stale ? ' stale-row' : ''}">${cells
+    .map((cell, i) => `<td data-label="${COLUMNS[i]}">${cell}</td>`)
+    .join('')}</tr>`;
 }
 
 export function renderApp(app, now = Date.now()) {
   const tasks = app.tasks.length
-    ? `<ul class="tasks">${app.tasks.map((task) => renderTask(task, now)).join('\n')}</ul>`
+    ? `<table class="tasks">
+<thead><tr>${COLUMNS.map((name) => `<th scope="col">${name}</th>`).join('')}</tr></thead>
+<tbody>${app.tasks.map((task) => renderTask(task, now)).join('\n')}</tbody>
+</table>`
     : '<p class="empty">タスクはまだありません。</p>';
   return `<section class="summary">
 <div class="title-row">

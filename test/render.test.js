@@ -33,7 +33,7 @@ describe('renderApp', () => {
       assert.ok(html.includes(`段階: <strong>${text}</strong>`));
       assert.ok(html.includes(`aria-valuenow="${percent}"`));
       assert.ok(html.includes(`${done} / ${tasks.length} タスク完了`));
-      assert.equal(html.match(/<li class="task /g)?.length ?? 0, tasks.length);
+      assert.equal(html.match(/<tr class="task /g)?.length ?? 0, tasks.length);
     });
   }
 
