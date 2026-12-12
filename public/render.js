@@ -1,0 +1,107 @@
+// API の応答を HTML 文字列にする。DOM に依存しない。ファイル由来の文字列はすべて escapeHtml を通す。
+
+const PHASES = {
+  unplanned: '未計画',
+  planned: '計画済み',
+  ready: '着手可能',
+  in_progress: '進行中',
+  blocked: 'ブロック中',
+  done: '完了',
+};
+const STATUSES = { todo: '未着手', in_progress: '進行中', done: '完了', blocked: 'ブロック' };
+const STALE_MS = 30 * 60 * 1000;
+const ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+export const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ESCAPES[char]);
+
+const label = (labels, key) => escapeHtml(Object.hasOwn(labels, key) ? labels[key] : key);
+
+const pad = (number) => String(number).padStart(2, '0');
+
+// 日時として読めない値は、そのまま表示する。
+function time(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return escapeHtml(value);
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  return `<time datetime="${escapeHtml(value)}">${day} ${clock}</time>`;
+}
+
+const isStale = (task, now) => task.status === 'in_progress' && now - Date.parse(task.updatedAt) >= STALE_MS;
+
+function renderProgress({ progress: { done, total }, tasks }) {
+  const percent = total ? Math.floor((done / total) * 100) : 0;
+  const segments = tasks
+    .map((task) => `<span class="segment status-${escapeHtml(task.status)}" title="${escapeHtml(task.id)}: ${label(STATUSES, task.status)}"></span>`)
+    .join('');
+  return `<p class="progress-figure"><strong>${percent}%</strong> <span>${escapeHtml(done)} / ${escapeHtml(total)} タスク完了</span></p>
+<div class="bar" role="progressbar" aria-label="進捗率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}">${segments}</div>`;
+}
+
+function renderEvidence(evidence) {
+  if (evidence.length === 0) return '';
+  const items = evidence
+    .map(({ command, result }) => `<li><code>${escapeHtml(command)}</code><span>${escapeHtml(result)}</span></li>`)
+    .join('');
+  return `<div class="evidence"><h4>証拠</h4><ul>${items}</ul></div>`;
+}
+
+function renderTask(task, now) {
+  const facts = [
+    ['依存', task.deps.length ? escapeHtml(task.deps.join(', ')) : 'なし'],
+    ['試行', `${escapeHtml(task.attempts)} 回`],
+    ['コミット', task.commit ? `<code>${escapeHtml(task.commit)}</code>` : 'なし'],
+    ['最終更新', task.updatedAt ? time(task.updatedAt) : 'なし'],
+  ];
+  const errorLabel = task.status === 'blocked' ? 'ブロック理由' : 'エラー';
+  return `<li class="task status-${escapeHtml(task.status)}">
+<span class="badge">${label(STATUSES, task.status)}</span>
+<div class="task-body">
+<h3><span class="task-id">${escapeHtml(task.id)}</span> ${escapeHtml(task.title)}</h3>
+${isStale(task, now) ? '<p class="stale">30 分以上更新がありません。止まっていないか確認してください。</p>' : ''}
+${task.error ? `<p class="error"><b>${errorLabel}</b> ${escapeHtml(task.error)}</p>` : ''}
+<dl class="facts">${facts.map(([term, value]) => `<div><dt>${term}</dt><dd>${value}</dd></div>`).join('')}</dl>
+${renderEvidence(task.evidence)}
+</div>
+</li>`;
+}
+
+export function renderApp(app, now = Date.now()) {
+  const tasks = app.tasks.length
+    ? `<ul class="tasks">${app.tasks.map((task) => renderTask(task, now)).join('\n')}</ul>`
+    : '<p class="empty">タスクはまだありません。</p>';
+  return `<section class="summary">
+<div class="title-row">
+<h2>${escapeHtml(app.name)}</h2>
+<p class="phase phase-${escapeHtml(app.phase)}">段階: <strong>${label(PHASES, app.phase)}</strong></p>
+</div>
+<p class="meta"><code>${escapeHtml(app.path)}</code></p>
+<p class="meta">最終更新: ${app.updatedAt ? time(app.updatedAt) : 'なし'}</p>
+${renderProgress(app)}
+</section>
+${tasks}`;
+}
+
+export function renderPlaceholder({ path, error }) {
+  if (!path) return '<p class="empty">アプリの絶対パスを入力すると、開発状況を表示します。</p>';
+  return error ? '' : '<p class="empty">読み込み中です。</p>';
+}
+
+// view は watcher.js が組み立てる。
+export function renderNotice({ app, error, keptWarnings }) {
+  let heading = '';
+  let warnings = app?.warnings ?? [];
+  if (error) {
+    heading = `取得に失敗しました: ${escapeHtml(error)}${app ? '。直前の表示を残しています。' : ''}`;
+  } else if (keptWarnings) {
+    heading = '.sol/state.json を正しく読めません。直前の表示を残しています。';
+    warnings = keptWarnings;
+  } else if (warnings.length) {
+    heading = '読み取りで問題がありました。';
+  }
+  if (!heading) return '';
+  const items = warnings
+    .map(({ file, message }) => `<li><code>${escapeHtml(file)}</code> ${escapeHtml(message)}</li>`)
+    .join('');
+  return `<div class="warning"><p><strong>警告</strong> ${heading}</p>${items ? `<ul>${items}</ul>` : ''}</div>`;
+}

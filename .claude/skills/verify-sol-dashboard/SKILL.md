@@ -53,12 +53,12 @@ node "$SKILL/sample.mjs" set "$WORK/app-a" T2 in_progress 2020-01-01T00:00:00Z  
 |---|---|---|---|
 | A. 起動と 1 ページの配信 | `GET /` | 200、`text/html`、見出し `sol-dashboard` | T1 で実装済み |
 | B. アクセス制限 | 不正な `Host`、`public/` の外のパス | 403、404 | T1 で実装済み |
-| C. API | `GET /api/app?path=` | 200 と中核の型。相対パス 400、ないディレクトリ 404 | **未実装(T4)** |
-| D. ダッシュボード | パスを入力 | 段階、進捗、タスク、ブロック理由、証拠が出る | **未実装(T5)** |
-| E. 自動更新 | `state.json` を書き換える | 再読み込みなしで 5 秒以内に表示が変わる | **未実装(T5)** |
+| C. API | `GET /api/app?path=` | 200 と中核の型。相対パス 400、ないディレクトリ 404 | T4 で実装済み |
+| D. ダッシュボード | パスを入力して「表示」 | 段階、進捗、タスク、ブロック理由、証拠、最終更新が出る | T5 で実装済み |
+| E. 自動更新 | `state.json` を書き換える | 再読み込みなしで 5 秒以内に表示が変わる | T5 で実装済み |
 | F. アプリの切り替え | 2 つ登録してトグル | 表示が入れ替わり、再読み込み後も残る | **未実装(T6)** |
 
-未実装の手順(C〜F)は `PLAN.md` の記述から書いたもので、一度も通していない。実装されたら、実際の URL、要素、文言に合わせて直し、表の「実装」を更新する。未実装の間は失敗するのが正しい。
+未実装の手順(F)は `PLAN.md` の記述から書いたもので、一度も通していない。実装されたら、実際の URL、要素、文言に合わせて直し、表の「実装」を更新する。未実装の間は失敗するのが正しい。
 
 ## 4. 確認手順
 
@@ -95,7 +95,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' -H 'Host: example.com' "$URL/"        
 curl -sS -o /dev/null -w '%{http_code}\n' --path-as-is "$URL/%2e%2e/server.js"   # 404
 ```
 
-### C. API(未実装: T4)
+### C. API(実装済み)
 
 ```sh
 find "$WORK/app-a" -type f -exec shasum {} + | sort > "$WORK/before.sum"
@@ -107,16 +107,59 @@ find "$WORK/app-a" -type f -exec shasum {} + | sort | diff "$WORK/before.sum" - 
 
 `$WORK` に空白などの URL で使えない文字があれば、`curl -G --data-urlencode "path=..."` を使う。
 
-### D・E. ダッシュボードと自動更新(未実装: T5)
+### D・E. ダッシュボードと自動更新(実装済み)
 
-次の流れを、A と同じ形のスクリプトで行う。入力欄と送信の要素は、実装(`public/index.html`)を読んで指定する。
+要素は、入力欄 `#path`、フォーム `#path-form`、警告 `#notice`、表示 `#dashboard`。進捗率は `[role=progressbar]` の `aria-valuenow`。新しい `app-a`(2 の初期状態)を使う。
 
-1. `page.evaluate` で入力欄に `$WORK/app-a` を入れて送信する。
-2. `page.waitFor("document.body.innerText.includes('一覧を表示する')")`。
-3. `document.body.innerText` に、段階、進捗(1/4)、4 タスク、T3 のブロック理由、T1 の証拠、最終更新があることを見る。`<script>` はそのまま文字として表示され、`page.errors` に `dialog:` がないこと。
-4. 画面を開いたまま、`node:child_process` の `execFileSync('node', [`${process.env.SKILL}/sample.mjs`, 'set', dir, 'T2', 'done'])` で書き換える。
-5. 進捗率が増えた表示を `page.waitFor(式, 5000)` で待つ。`reload` は呼ばない。
-6. `set ... T2 in_progress 2020-01-01T00:00:00Z` で 30 分の警告、`.sol/state.json` を壊れた JSON にして、直前の表示が残り警告が出ることを見る。
+```sh
+cat > "$WORK/de.mjs" <<'EOF'
+import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+const { openPage } = await import(`${process.env.SKILL}/browser.mjs`);
+const { SKILL, URL: url, WORK } = process.env;
+const dir = `${WORK}/app-a`;
+const set = (...args) => execFileSync('node', [`${SKILL}/sample.mjs`, 'set', dir, ...args]);
+const page = await openPage(url);
+const submit = (value) => page.evaluate(`document.querySelector('#path').value = ${JSON.stringify(value)}; document.querySelector('#path-form').requestSubmit()`);
+const percent = "document.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow')";
+const noticeHas = (words) => `document.querySelector('#notice').innerText.includes('${words}')`;
+async function wait(label, expression) {
+  await page.waitFor(expression, 5000);
+  console.log('OK', label);
+}
+try {
+  await submit(dir);
+  await wait('表示', "document.body.innerText.includes('一覧を表示する')");
+  console.log(await page.evaluate('document.body.innerText'));
+  await page.screenshot(`${WORK}/d.png`);
+  await page.evaluate('window.__marker = 1');
+  set('T2', 'done');
+  await wait('done で 25% から 50%', `${percent} === '50'`);
+  console.log('再読み込みなし:', await page.evaluate('window.__marker === 1'));
+  set('T2', 'in_progress', '2020-01-01T00:00:00Z');
+  await wait('30 分の警告', "document.body.innerText.includes('30 分以上更新がありません')");
+  writeFileSync(`${dir}/.sol/state.json`, '{broken');
+  await wait('壊れた state.json の警告', noticeHas('直前の表示を残しています'));
+  console.log('進捗率は直前のまま:', await page.evaluate(percent));
+  await page.screenshot(`${WORK}/e.png`);
+  await submit(`${WORK}/no-such-dir`);
+  await wait('404 の警告', noticeHas('ディレクトリがありません'));
+  console.log('前のアプリの表示なし:', await page.evaluate("!document.body.innerText.includes('一覧を表示する')"));
+  await submit(`${WORK}/app-b`);
+  await wait('app-b に切り替え', "document.querySelector('h2')?.textContent === 'app-b'");
+  console.log('errors:', page.errors);
+} finally {
+  await page.close();
+}
+EOF
+SKILL=$SKILL URL=$URL WORK=$WORK node "$WORK/de.mjs"
+```
+
+合格は次のすべて。
+
+- `OK` が 6 行。`再読み込みなし` と `前のアプリの表示なし` が `true`、`進捗率は直前のまま` が `25`。
+- 出力された画面の文字に、段階(進行中)、`25%` と `1 / 4`、4 タスク、T3 のブロック理由、T1 の証拠、最終更新がある。`<script>` は文字として表示され、`errors` が空(`dialog:` がない)。
+- `$WORK/d.png`(通常)と `$WORK/e.png`(警告あり)を Read で開き、崩れがないことを確かめる。大きすぎて開けない場合は `sips -Z 800 -s format jpeg -s formatOptions 50 "$WORK/d.png" --out "$WORK/d.jpg"` で縮小する。
 
 ### F. アプリの切り替え(未実装: T6)
 

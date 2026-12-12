@@ -4,8 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>sol-dashboard</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
 </head>
 <body>
-  <h1>sol-dashboard</h1>
+  <header>
+    <h1>sol-dashboard</h1>
+    <form id="path-form">
+      <label for="path">アプリの絶対パス</label>
+      <input id="path" type="text" required autocomplete="off" spellcheck="false" placeholder="/Users/me/my-app">
+      <button type="submit">表示</button>
+    </form>
+  </header>
+  <main>
+    <div id="notice" role="status"></div>
+    <div id="dashboard">
+      <p class="empty">アプリの絶対パスを入力すると、開発状況を表示します。</p>
+    </div>
+  </main>
 </body>
 </html>
