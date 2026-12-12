@@ -36,7 +36,22 @@ code { font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monosp
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .sidebar { min-width: 0; padding: 14px 12px; }
-h1 { padding: 0 8px 12px; font-size: 14px; }
+.brand { display: flex; align-items: center; gap: 8px; padding: 0 4px 12px; }
+.logo { flex: none; width: 28px; height: 28px; }
+.logo-bg { fill: var(--accent); }
+#sidebar-toggle { display: flex; margin-left: auto; padding: 5px; background: transparent; color: var(--muted); }
+#sidebar-toggle:hover { background: oklch(0.925 0.002 250); color: var(--ink); }
+#sidebar-toggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; }
+.sidebar-closed { grid-template-columns: 52px minmax(0, 1fr); }
+.sidebar-closed .sidebar { padding-left: 8px; padding-right: 8px; }
+.sidebar-closed .brand { flex-direction: column; padding: 0; }
+.sidebar-closed #sidebar-toggle { margin-left: 0; }
+.sidebar-closed h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.logo-link { fill: none; stroke: #fff; stroke-width: 1.5; opacity: 0.7; }
+.logo-node { fill: #fff; }
+.logo-sun { fill: #fbbf24; }
+.logo-ray { fill: none; stroke: #fbbf24; stroke-width: 1.5; stroke-linecap: round; }
+h1 { font: 700 17px/1.2 "Avenir Next", Futura, ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.01em; white-space: nowrap; }
 form { display: flex; gap: 6px; }
 input, button { font: inherit; border-radius: 6px; padding: 5px 10px; }
 input { flex: 1; min-width: 0; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); }
@@ -122,6 +137,9 @@ h2 { font-size: 16px; }
 /* 狭い画面では、サイドバーを上に移し、表の 1 行を縦に並べる。 */
 @media (max-width: 860px) {
   body { display: block; }
+  .sidebar-closed .sidebar { padding: 8px 12px; }
+  .sidebar-closed .brand { flex-direction: row; }
+  .sidebar-closed #sidebar-toggle { margin-left: auto; }
   main { margin: 0 8px 8px; }
   .tasks, .tasks tbody, .tasks tr, .tasks td { display: block; }
   .tasks thead { display: none; }

@@ -7,6 +7,33 @@ const input = document.querySelector('#path');
 const apps = document.querySelector('#apps');
 const notice = document.querySelector('#notice');
 const dashboard = document.querySelector('#dashboard');
+const toggle = document.querySelector('#sidebar-toggle');
+const sidebarBody = document.querySelector('#sidebar-body');
+
+const SIDEBAR_KEY = 'sol-dashboard.sidebar';
+
+function showSidebar(open) {
+  sidebarBody.hidden = !open;
+  document.body.classList.toggle('sidebar-closed', !open);
+  toggle.ariaExpanded = String(open);
+  toggle.ariaLabel = toggle.title = open ? '左ペインを閉じる' : '左ペインを開く';
+}
+
+toggle.addEventListener('click', () => {
+  const open = sidebarBody.hidden;
+  showSidebar(open);
+  try {
+    localStorage.setItem(SIDEBAR_KEY, open ? 'open' : 'closed');
+  } catch {
+    // 保存できなくても、開閉はできる。
+  }
+});
+
+try {
+  showSidebar(localStorage.getItem(SIDEBAR_KEY) !== 'closed');
+} catch {
+  // 読めなければ開いたままにする。
+}
 
 // 同じ内容では DOM を作り直さない(選択範囲が消え、警告が読み上げ直されるのを防ぐ)。
 const drawn = new Map();

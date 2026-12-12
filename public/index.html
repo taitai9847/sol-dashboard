@@ -9,7 +9,22 @@
 </head>
 <body>
   <header class="sidebar">
-    <h1>sol-dashboard</h1>
+    <div class="brand">
+      <!-- 依存でつながる 2 つのタスクが、太陽(sol)に集まる。 -->
+      <svg class="logo" viewBox="0 0 24 24" aria-hidden="true">
+        <rect class="logo-bg" width="24" height="24" rx="6"/>
+        <path class="logo-link" d="M6 6.5C10.5 6.5 9.5 12 14 12M6 17.5C10.5 17.5 9.5 12 14 12"/>
+        <circle class="logo-node" cx="6" cy="6.5" r="2.2"/>
+        <circle class="logo-node" cx="6" cy="17.5" r="2.2"/>
+        <circle class="logo-sun" cx="15.5" cy="12" r="3.6"/>
+        <path class="logo-ray" d="M15.5 6.4V4.6M19.5 8l1.3-1.3M21.1 12H22M19.5 16l1.3 1.3M15.5 17.6v1.8"/>
+      </svg>
+      <h1>sol-dashboard</h1>
+      <button type="button" id="sidebar-toggle" aria-controls="sidebar-body" aria-expanded="true" aria-label="左ペインを閉じる" title="左ペインを閉じる">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2"/><path d="M6 2.75v10.5"/></svg>
+      </button>
+    </div>
+    <div id="sidebar-body">
     <form id="path-form">
       <label for="path" class="visually-hidden">アプリの絶対パス</label>
       <input id="path" type="text" required pattern="\s*/.*" title="/ で始まる絶対パス" autocomplete="off" spellcheck="false" placeholder="/Users/me/my-app">
@@ -17,6 +32,7 @@
     </form>
     <p class="sidebar-label">アプリ</p>
     <nav id="apps" aria-label="登録したアプリ"></nav>
+    </div>
   </header>
   <main>
     <div id="notice" role="status"></div>
