@@ -10,10 +10,11 @@
 <body>
   <header>
     <h1>sol-dashboard</h1>
+    <nav id="apps" aria-label="登録したアプリ"></nav>
     <form id="path-form">
       <label for="path">アプリの絶対パス</label>
-      <input id="path" type="text" required autocomplete="off" spellcheck="false" placeholder="/Users/me/my-app">
-      <button type="submit">表示</button>
+      <input id="path" type="text" required pattern="\s*/.*" title="/ で始まる絶対パス" autocomplete="off" spellcheck="false" placeholder="/Users/me/my-app">
+      <button type="submit">追加</button>
     </form>
   </header>
   <main>

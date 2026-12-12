@@ -54,11 +54,9 @@ node "$SKILL/sample.mjs" set "$WORK/app-a" T2 in_progress 2020-01-01T00:00:00Z  
 | A. 起動と 1 ページの配信 | `GET /` | 200、`text/html`、見出し `sol-dashboard` | T1 で実装済み |
 | B. アクセス制限 | 不正な `Host`、`public/` の外のパス | 403、404 | T1 で実装済み |
 | C. API | `GET /api/app?path=` | 200 と中核の型。相対パス 400、ないディレクトリ 404 | T4 で実装済み |
-| D. ダッシュボード | パスを入力して「表示」 | 段階、進捗、タスク、ブロック理由、証拠、最終更新が出る | T5 で実装済み |
+| D. ダッシュボード | パスを入力して「追加」 | 段階、進捗、タスク、ブロック理由、証拠、最終更新が出る | T5 で実装済み |
 | E. 自動更新 | `state.json` を書き換える | 再読み込みなしで 5 秒以内に表示が変わる | T5 で実装済み |
-| F. アプリの切り替え | 2 つ登録してトグル | 表示が入れ替わり、再読み込み後も残る | **未実装(T6)** |
-
-未実装の手順(F)は `PLAN.md` の記述から書いたもので、一度も通していない。実装されたら、実際の URL、要素、文言に合わせて直し、表の「実装」を更新する。未実装の間は失敗するのが正しい。
+| F. アプリの切り替え | 2 つ登録してトグル、削除 | 表示が入れ替わり、再読み込み後も残る | T6 で実装済み |
 
 ## 4. 確認手順
 
@@ -161,13 +159,113 @@ SKILL=$SKILL URL=$URL WORK=$WORK node "$WORK/de.mjs"
 - 出力された画面の文字に、段階(進行中)、`25%` と `1 / 4`、4 タスク、T3 のブロック理由、T1 の証拠、最終更新がある。`<script>` は文字として表示され、`errors` が空(`dialog:` がない)。
 - `$WORK/d.png`(通常)と `$WORK/e.png`(警告あり)を Read で開き、崩れがないことを確かめる。大きすぎて開けない場合は `sips -Z 800 -s format jpeg -s formatOptions 50 "$WORK/d.png" --out "$WORK/d.jpg"` で縮小する。
 
-### F. アプリの切り替え(未実装: T6)
+### F. アプリの切り替え(実装済み)
 
-1. `app-a` と `app-b` を登録し、トグルで切り替えて、表示中のアプリ名が入れ替わることを見る。
-2. `await page.reload()` の後も、登録と選択が残ることを見る。
-3. 同じパス(末尾 `/` 付きを含む)を再登録しても増えないこと、削除できることを見る。
+要素は、切り替えの欄 `#apps`、切り替えボタン `.app-select`(`data-select` がパス、選択中は `aria-pressed="true"`)、削除ボタン `.app-remove`(`data-remove` がパス)。登録は `localStorage` の `sol-dashboard.apps`。入力欄は `/` で始まらない値を送信させない。
 
-`openPage` は毎回新しいプロファイルを使うので、`localStorage` は呼び出しごとに空になる。保存の確認は 1 回の `openPage` の中で行う。
+`openPage` は毎回新しいプロファイルを使うので、`localStorage` は呼び出しごとに空になる。保存の確認は 1 回の `openPage` の中で行う。サンプルは D・E で書き換えていないものを、この手順の中で作る。
+
+```sh
+cat > "$WORK/f.mjs" <<'EOF'
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+const { openPage } = await import(`${process.env.SKILL}/browser.mjs`);
+const { SKILL, URL: url } = process.env;
+// 画面は区切りを正規化して持つので、比較する側もそろえる($TMPDIR 末尾の / で // ができる)。
+const WORK = path.normalize(process.env.WORK);
+const sample = (...args) => execFileSync('node', [`${SKILL}/sample.mjs`, ...args]);
+const [a, b, c] = [`${WORK}/f/app-a`, `${WORK}/f/app-b`, `${WORK}/f/other/app-a`];
+for (const dir of [a, b, c]) sample('create', dir);
+sample('set', b, 'T2', 'done');
+const missing = `${WORK}/f/no-such-dir`;
+
+const page = await openPage(url);
+const submit = (value) => page.evaluate(`document.querySelector('#path').value = ${JSON.stringify(value)}; document.querySelector('#path-form').requestSubmit()`);
+const click = (kind, path) => page.evaluate(`[...document.querySelectorAll('#apps [data-${kind}]')].find((e) => e.dataset.${kind} === ${JSON.stringify(path)}).click()`);
+// 選択中の名前には * を付ける。
+const tabs = () => page.evaluate("[...document.querySelectorAll('#apps .app-select')].map((e) => e.textContent + (e.ariaPressed === 'true' ? '*' : '')).join(', ')");
+const shown = (path, percent) => page.waitFor(`document.querySelector('#dashboard .meta code')?.textContent === ${JSON.stringify(path)} && document.querySelector('[role=progressbar]').ariaValueNow === '${percent}'`);
+const missingShown = () => page.waitFor("document.querySelector('#notice').innerText.includes('ディレクトリがありません')");
+const empty = "!document.querySelector('#apps button') && document.querySelector('#notice').innerHTML === '' && document.querySelector('#dashboard').innerText.includes('絶対パスを入力すると')";
+const report = async (label) => console.log('OK', label, '|', await tabs());
+try {
+  await submit(a);
+  await shown(a, 25);
+  await submit(b);
+  await shown(b, 50);
+  await report('2 つ登録');
+  await click('select', a);
+  await shown(a, 25);
+  await click('select', b);
+  await shown(b, 50);
+  await click('select', a);
+  await shown(a, 25);
+  await report('切り替えで表示が入れ替わる');
+  await page.reload();
+  await shown(a, 25);
+  await report('再読み込み後も残る');
+  await submit(`${a}/`);
+  await submit(b);
+  await shown(b, 50);
+  await report('重複しない');
+  await submit('relative/dir');
+  await report('相対パスは登録しない');
+  await submit(c);
+  await shown(c, 25);
+  await report('同じ名前は親フォルダ名を添える');
+  await page.screenshot(`${WORK}/f.png`);
+  await submit(missing);
+  await missingShown();
+  await page.reload();
+  await missingShown();
+  await report('存在しないパス');
+  await page.screenshot(`${WORK}/f-missing.png`);
+  await click('remove', missing);
+  await shown(c, 25);
+  await page.waitFor("document.querySelector('#notice').innerHTML === ''");
+  await report('存在しないパスを削除');
+  await click('remove', a);
+  await report('選択中でないアプリを削除');
+  await click('remove', c);
+  await shown(b, 50);
+  await click('remove', b);
+  await sleep(2500);
+  await page.waitFor(empty);
+  await page.reload();
+  await page.waitFor(empty);
+  await report('すべて削除すると最初の画面');
+  const evil = '/tmp/"><img src=x onerror=alert(1)>';
+  await submit(evil);
+  await missingShown();
+  console.log('入力は文字のまま:', await page.evaluate(`!document.querySelector('img') && document.querySelector('.app-select').dataset.select === ${JSON.stringify(evil)}`));
+  await page.evaluate("localStorage.setItem('sol-dashboard.apps', '{broken')");
+  await page.reload();
+  await page.waitFor(empty);
+  await submit(a);
+  await shown(a, 25);
+  await report('壊れた保存値から回復');
+  console.log('errors:', page.errors);
+} finally {
+  await page.close();
+}
+EOF
+SKILL=$SKILL URL=$URL WORK=$WORK node "$WORK/f.mjs"
+```
+
+合格は、`OK` が 11 行、`入力は文字のまま` が `true`、`errors` が空。各行の一覧は次のとおりになる。`$WORK/f.png`(切り替え)と `$WORK/f-missing.png`(存在しないパス)を開いて見た目も確かめる。`f.png` の入力欄の下に出る吹き出しは、相対パスの確認で出たブラウザの入力チェックが残ったもの(スクリプトで値を入れると閉じない)。
+
+| 行 | 一覧 |
+|---|---|
+| 2 つ登録 | `app-a, app-b*` |
+| 切り替え、再読み込み後 | `app-a*, app-b` |
+| 重複しない、相対パス | `app-a, app-b*` |
+| 同じ名前 | `app-a (f), app-b, app-a (other)*` |
+| 存在しないパス | `app-a (f), app-b, app-a (other), no-such-dir*` |
+| 存在しないパスを削除 | `app-a (f), app-b, app-a (other)*` |
+| 選択中でないアプリを削除 | `app-b, app-a*` |
+| すべて削除 | 空 |
+| 壊れた保存値から回復 | `app-a*` |
 
 ## 5. 後片付け
 

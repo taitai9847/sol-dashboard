@@ -38,6 +38,14 @@ input { flex: 1; min-width: 0; border: 1px solid #9aa5b0; background: var(--surf
 button { border: 1px solid var(--ink); background: var(--ink); color: #fff; cursor: pointer; }
 :focus-visible { outline: 3px solid var(--in-progress); outline-offset: 2px; }
 
+/* 1 アプリ = 切り替えと削除をつないだ 1 組。選択中は塗り。 */
+#apps ul { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+#apps li { display: flex; min-width: 0; border: 1px solid #9aa5b0; border-radius: 6px; background: var(--surface); }
+#apps button { border: 0; background: transparent; color: var(--ink); padding: 6px 12px; overflow-wrap: anywhere; }
+#apps .app-remove { padding: 6px 10px; border-left: 1px solid var(--line); border-radius: 0 5px 5px 0; color: var(--muted); }
+#apps .app-select { border-radius: 5px 0 0 5px; }
+#apps .app-select[aria-pressed="true"] { background: var(--ink); color: #fff; font-weight: 700; }
+
 .warning {
   margin-bottom: 16px;
   padding: 10px 14px;

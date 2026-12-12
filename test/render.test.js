@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { renderApp, renderNotice, renderPlaceholder } from '../public/render.js';
+import { renderApp, renderApps, renderNotice, renderPlaceholder } from '../public/render.js';
 
 const NOW = Date.parse('2026-01-01T12:00:00Z');
 const ago = (minutes) => new Date(NOW - minutes * 60 * 1000).toISOString();
@@ -94,5 +94,23 @@ describe('renderNotice', () => {
     assert.match(renderPlaceholder({ path: null }), /絶対パスを入力/);
     assert.match(renderPlaceholder({ path: '/a', error: null }), /読み込み中/);
     assert.equal(renderPlaceholder({ path: '/a', error: 'x' }), '');
+  });
+});
+
+describe('renderApps', () => {
+  test('登録がなければ空、選択中だけを押下状態にする', () => {
+    assert.equal(renderApps({ paths: [], selected: null }), '');
+    const html = renderApps({ paths: ['/x/a', '/x/b'], selected: '/x/b' });
+    assert.ok(html.includes('data-select="/x/a" aria-pressed="false"'));
+    assert.ok(html.includes('data-select="/x/b" aria-pressed="true"'));
+    assert.ok(html.includes('aria-label="a を登録から削除"'));
+  });
+
+  test('入力由来の文字列をエスケープする', () => {
+    const evil = '/tmp/"><img src=x onerror=alert(1)>\'';
+    const html = renderApps({ paths: [evil], selected: evil });
+    assert.ok(!html.includes('<img'));
+    assert.ok(!html.includes('"><'));
+    assert.ok(html.includes('&quot;&gt;&lt;img src=x onerror=alert(1)&gt;&#39;'));
   });
 });

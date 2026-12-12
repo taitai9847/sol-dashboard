@@ -1,4 +1,5 @@
-// API の応答を HTML 文字列にする。DOM に依存しない。ファイル由来の文字列はすべて escapeHtml を通す。
+// API の応答と登録を HTML 文字列にする。DOM に依存しない。ファイル由来と入力由来の文字列はすべて escapeHtml を通す。
+import { appLabels } from './registry.js';
 
 const PHASES = {
   unplanned: '未計画',
@@ -85,6 +86,21 @@ ${tasks}`;
 export function renderPlaceholder({ path, error }) {
   if (!path) return '<p class="empty">アプリの絶対パスを入力すると、開発状況を表示します。</p>';
   return error ? '' : '<p class="empty">読み込み中です。</p>';
+}
+
+// 切り替えと削除のボタン。registry は registry.js の形。
+export function renderApps({ paths, selected }) {
+  if (paths.length === 0) return '';
+  const labels = appLabels(paths);
+  const items = paths.map((path, i) => {
+    const value = escapeHtml(path);
+    const name = escapeHtml(labels[i]);
+    return `<li>
+<button type="button" class="app-select" data-select="${value}" aria-pressed="${path === selected}" title="${value}">${name}</button>
+<button type="button" class="app-remove" data-remove="${value}" aria-label="${name} を登録から削除" title="登録から削除">×</button>
+</li>`;
+  });
+  return `<ul>${items.join('')}</ul>`;
 }
 
 // view は watcher.js が組み立てる。
