@@ -18,7 +18,11 @@ function setHtml(element, html) {
 
 function show(view) {
   setHtml(notice, renderNotice(view));
+  // 描き直しても、依存マップの横スクロールは保つ。
+  const left = dashboard.querySelector('.graph')?.scrollLeft ?? 0;
   setHtml(dashboard, view.app ? renderApp(view.app) : renderPlaceholder(view));
+  const graph = dashboard.querySelector('.graph');
+  if (graph) graph.scrollLeft = left;
 }
 
 const watcher = createWatcher({ onChange: show });

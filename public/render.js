@@ -1,4 +1,5 @@
 // API の応答と登録を HTML 文字列にする。DOM に依存しない。ファイル由来と入力由来の文字列はすべて escapeHtml を通す。
+import { NODE, layoutGraph } from './graph.js';
 import { appLabels } from './registry.js';
 
 const PHASES = {
@@ -32,11 +33,39 @@ const isStale = (task, now) => task.status === 'in_progress' && now - Date.parse
 
 function renderProgress({ progress: { done, total }, tasks }) {
   const percent = total ? Math.floor((done / total) * 100) : 0;
-  const segments = tasks
-    .map((task) => `<span class="segment status-${escapeHtml(task.status)}" title="${escapeHtml(task.id)}: ${label(STATUSES, task.status)}"></span>`)
+  const counts = Object.entries(STATUSES)
+    .map(([status, name]) => `<li class="status-${status}">${name} <b>${tasks.filter((task) => task.status === status).length}</b></li>`)
     .join('');
-  return `<p class="progress-figure"><strong>${percent}%</strong> <span>${escapeHtml(done)} / ${escapeHtml(total)} タスク完了</span></p>
-<div class="bar" role="progressbar" aria-label="進捗率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}">${segments}</div>`;
+  return `<div class="card progress">
+<p class="progress-figure"><strong>${percent}%</strong> <span>${escapeHtml(done)} / ${escapeHtml(total)} タスク完了</span></p>
+<div class="bar" role="progressbar" aria-label="進捗率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><span style="width:${percent}%"></span></div>
+<ul class="counts">${counts}</ul>
+</div>`;
+}
+
+// 同じ情報は下の一覧にもあるので、線は飾りとして読み上げない。
+function renderGraph(tasks, now) {
+  const graph = layoutGraph(tasks);
+  if (!graph) return '';
+  const edges = graph.edges.map(({ path }) => `<path d="${path}"/>`).join('');
+  const nodes = graph.nodes
+    .map(({ task, x, y }) => {
+      const stale = isStale(task, now);
+      return `<li class="node status-${escapeHtml(task.status)}${stale ? ' stale-node' : ''}" title="${escapeHtml(task.title)}" style="left:${x}px;top:${y}px;width:${NODE.width}px;height:${NODE.height}px">
+<p><b>${escapeHtml(task.id)}</b><span class="state">${stale ? '更新なし' : label(STATUSES, task.status)}</span></p>
+<p class="node-title">${escapeHtml(task.title)}</p>
+</li>`;
+    })
+    .join('');
+  return `<section class="card">
+<h3 class="card-title">依存マップ</h3>
+<div class="graph" tabindex="0" role="region" aria-label="依存マップ">
+<div class="graph-canvas" style="width:${graph.width}px;height:${graph.height}px">
+<svg width="${graph.width}" height="${graph.height}" aria-hidden="true">${edges}</svg>
+<ul>${nodes}</ul>
+</div>
+</div>
+</section>`;
 }
 
 function renderEvidence(evidence) {
@@ -44,7 +73,7 @@ function renderEvidence(evidence) {
   const items = evidence
     .map(({ command, result }) => `<li><code>${escapeHtml(command)}</code><span>${escapeHtml(result)}</span></li>`)
     .join('');
-  return `<div class="evidence"><h4>証拠</h4><ul>${items}</ul></div>`;
+  return `<div class="evidence"><h5>証拠</h5><ul>${items}</ul></div>`;
 }
 
 function renderTask(task, now) {
@@ -58,7 +87,7 @@ function renderTask(task, now) {
   return `<li class="task status-${escapeHtml(task.status)}">
 <span class="badge">${label(STATUSES, task.status)}</span>
 <div class="task-body">
-<h3><span class="task-id">${escapeHtml(task.id)}</span> ${escapeHtml(task.title)}</h3>
+<h4><span class="task-id">${escapeHtml(task.id)}</span> ${escapeHtml(task.title)}</h4>
 ${isStale(task, now) ? '<p class="stale">30 分以上更新がありません。止まっていないか確認してください。</p>' : ''}
 ${task.error ? `<p class="error"><b>${errorLabel}</b> ${escapeHtml(task.error)}</p>` : ''}
 <dl class="facts">${facts.map(([term, value]) => `<div><dt>${term}</dt><dd>${value}</dd></div>`).join('')}</dl>
@@ -78,9 +107,13 @@ export function renderApp(app, now = Date.now()) {
 </div>
 <p class="meta"><code>${escapeHtml(app.path)}</code></p>
 <p class="meta">最終更新: ${app.updatedAt ? time(app.updatedAt) : 'なし'}</p>
-${renderProgress(app)}
 </section>
-${tasks}`;
+${renderProgress(app)}
+${renderGraph(app.tasks, now)}
+<section class="card">
+<h3 class="card-title">タスク</h3>
+${tasks}
+</section>`;
 }
 
 export function renderPlaceholder({ path, error }) {
